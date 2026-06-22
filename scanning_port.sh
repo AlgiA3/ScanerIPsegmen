@@ -103,10 +103,20 @@ else
     echo -e "${YELLOW}[i] -Pn tidak diaktifkan.${RESET}"
 fi
 
-# ─── Opsi Service Scan ───────────────────────────────────────────────────────
+# ─── Opsi Timing (-T) ────────────────────────────────────────────────────────
 echo ""
-read -rp "[?] Jalankan Service & Port Scan pada host UP? (y/N): " DO_SERVICE_SCAN
-DO_SERVICE_SCAN="${DO_SERVICE_SCAN,,}"  # lowercase
+echo -e "${BOLD}Pilih Timing Template untuk scan:${RESET}"
+echo "  1) -T3  Normal     (aman, lebih lambat)"
+echo "  2) -T4  Aggressive (cepat, direkomendasikan)"
+echo "  3) -T5  Insane     (sangat cepat, bisa tidak akurat)"
+read -rp "[?] Pilih timing (1/2/3) [default: 2]: " TIMING_PILIHAN
+
+case "$TIMING_PILIHAN" in
+    1) TIMING="-T3" ;;
+    3) TIMING="-T5" ;;
+    *) TIMING="-T4" ;;
+esac
+echo -e "${GREEN}[✓] Timing: $TIMING${RESET}"
 
 # ─── Persiapan Output ────────────────────────────────────────────────────────
 SAFE_TARGET=$(echo "$TARGET" | tr '/' '_')
@@ -174,39 +184,37 @@ echo -e "${BOLD}[*] File Evidence Host Discovery:${RESET}"
 echo "    - List IP Up   : $OUTPUT_DIR/hosts_up.txt"
 echo "    - List IP Down : $OUTPUT_DIR/hosts_down.txt"
 echo "    - Raw Scan     : $OUTPUT_DIR/discovery_raw.gnmap"
+echo "    - Full Scan    : $OUTPUT_DIR/fullscan_result.txt"
 echo -e "${CYAN}==================================================================${RESET}"
 
-# ─── TAHAP 2: Service & Port Scan (Opsional) ─────────────────────────────────
-if [[ "$DO_SERVICE_SCAN" == "y" || "$DO_SERVICE_SCAN" == "yes" ]]; then
-    if [[ "$TOTAL_UP" -gt 0 ]]; then
-        echo ""
-        echo -e "${YELLOW}[*] Tahap 2: Service & Port Scan pada $TOTAL_UP host aktif...${RESET}"
-        echo "    (Mendeteksi open ports dan versi layanan — ini mungkin memakan waktu)"
-        echo ""
+# ─── TAHAP 2: Full Scan -A -p- pada Host UP ──────────────────────────────────
+if [[ "$TOTAL_UP" -gt 0 ]]; then
+    echo ""
+    echo -e "${YELLOW}[*] Tahap 2: Full Scan (-A -p-) pada $TOTAL_UP host aktif...${RESET}"
+    echo "    Scan semua 65535 port + OS detection + script + traceroute"
+    echo "    (Proses ini memakan waktu, mohon tunggu...)"
+    echo ""
 
-        # -sV      : Deteksi versi service
-        # -T4      : Timing agresif (lebih cepat)
-        # --open   : Tampilkan hanya port yang OPEN
-        # -iL      : Input dari file list IP UP
-        # -oN      : Output format normal (human-readable)
-        # -oX      : Output format XML (untuk parsing lebih lanjut)
-        nmap -sV -T4 --open $PN_FLAG \
-            -iL "$OUTPUT_DIR/hosts_up.txt" \
-            -oN "$OUTPUT_DIR/services_open.txt" \
-            -oX "$OUTPUT_DIR/services_open.xml" \
-            2>/dev/null
+    # -A    : Aggressive scan (OS detect, version detect, script scan, traceroute)
+    # -p-   : Scan semua port (1-65535)
+    # $TIMING : Template timing yang dipilih user (-T3/-T4/-T5)
+    # --open : Tampilkan hanya port OPEN
+    # -iL   : Input dari file list IP UP
+    # -oN   : Output format normal (human-readable)
+    # -oX   : Output format XML (untuk parsing lebih lanjut)
+    nmap -A -p- $TIMING --open $PN_FLAG \
+        -iL "$OUTPUT_DIR/hosts_up.txt" \
+        -oN "$OUTPUT_DIR/fullscan_result.txt" \
+        -oX "$OUTPUT_DIR/fullscan_result.xml" \
+        2>/dev/null
 
-        echo -e "${GREEN}[✓] Service Scan selesai!${RESET}"
-        echo -e "${BOLD}[*] File Detail Layanan:${RESET}"
-        echo "    - Normal (txt) : $OUTPUT_DIR/services_open.txt"
-        echo "    - XML          : $OUTPUT_DIR/services_open.xml"
-    else
-        echo ""
-        echo -e "${RED}[-] Tidak ada host UP. Service scan dilewati.${RESET}"
-    fi
+    echo -e "${GREEN}[✓] Full Scan selesai!${RESET}"
+    echo -e "${BOLD}[*] File Hasil Full Scan:${RESET}"
+    echo "    - Normal (txt) : $OUTPUT_DIR/fullscan_result.txt"
+    echo "    - XML          : $OUTPUT_DIR/fullscan_result.xml"
 else
     echo ""
-    echo -e "${YELLOW}[i] Service scan dilewati (tidak dipilih).${RESET}"
+    echo -e "${RED}[-] Tidak ada host UP. Full scan dilewati.${RESET}"
 fi
 
 # ─── Ringkasan Akhir ─────────────────────────────────────────────────────────
@@ -218,6 +226,7 @@ echo -e "${BOLD}                    [ RINGKASAN HASIL SCAN ]                    
 echo -e "${CYAN}==================================================================${RESET}"
 printf "  %-20s : %s\n" "Target"         "$TARGET"
 printf "  %-20s : %s\n" "Mode -Pn"       "${PN_FLAG:-(tidak aktif)}"
+printf "  %-20s : %s\n" "Timing"         "$TIMING"
 printf "  %-20s : %s\n" "Total Host"     "$TOTAL_HOST"
 printf "  %-20s : ${GREEN}%s${RESET}\n" "Host UP"  "$TOTAL_UP"
 printf "  %-20s : ${RED}%s${RESET}\n"   "Host DOWN" "$TOTAL_DOWN"
