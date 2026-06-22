@@ -88,6 +88,21 @@ else
     exit 1
 fi
 
+# ─── Opsi -Pn (Skip Ping / Treat All Hosts as Up) ───────────────────────────
+echo ""
+echo -e "${YELLOW}[i] Opsi -Pn: Melewati ping check, anggap semua host UP.${RESET}"
+echo "    Gunakan jika target memblokir ICMP/ping (host tampak DOWN padahal UP)."
+read -rp "[?] Aktifkan -Pn? (y/N): " USE_PN
+USE_PN="${USE_PN,,}"
+
+PN_FLAG=""
+if [[ "$USE_PN" == "y" || "$USE_PN" == "yes" ]]; then
+    PN_FLAG="-Pn"
+    echo -e "${GREEN}[✓] -Pn diaktifkan.${RESET}"
+else
+    echo -e "${YELLOW}[i] -Pn tidak diaktifkan.${RESET}"
+fi
+
 # ─── Opsi Service Scan ───────────────────────────────────────────────────────
 echo ""
 read -rp "[?] Jalankan Service & Port Scan pada host UP? (y/N): " DO_SERVICE_SCAN
@@ -119,7 +134,7 @@ echo ""
 # -v   : Verbose agar nmap menampilkan host DOWN
 # --host-timeout: timeout per host agar tidak terlalu lama
 # -oG  : Output grepable untuk di-parsing
-nmap -sn -v --host-timeout 5s "$TARGET" -oG "$OUTPUT_DIR/discovery_raw.gnmap" 2>/dev/null
+nmap -sn -v --host-timeout 5s $PN_FLAG "$TARGET" -oG "$OUTPUT_DIR/discovery_raw.gnmap" 2>/dev/null
 
 # Parsing hasil
 grep "Status: Up"   "$OUTPUT_DIR/discovery_raw.gnmap" | awk '{print $2}' | sort -V > "$OUTPUT_DIR/hosts_up.txt"
@@ -175,7 +190,7 @@ if [[ "$DO_SERVICE_SCAN" == "y" || "$DO_SERVICE_SCAN" == "yes" ]]; then
         # -iL      : Input dari file list IP UP
         # -oN      : Output format normal (human-readable)
         # -oX      : Output format XML (untuk parsing lebih lanjut)
-        nmap -sV -T4 --open \
+        nmap -sV -T4 --open $PN_FLAG \
             -iL "$OUTPUT_DIR/hosts_up.txt" \
             -oN "$OUTPUT_DIR/services_open.txt" \
             -oX "$OUTPUT_DIR/services_open.xml" \
@@ -202,6 +217,7 @@ echo -e "${CYAN}================================================================
 echo -e "${BOLD}                    [ RINGKASAN HASIL SCAN ]                    ${RESET}"
 echo -e "${CYAN}==================================================================${RESET}"
 printf "  %-20s : %s\n" "Target"         "$TARGET"
+printf "  %-20s : %s\n" "Mode -Pn"       "${PN_FLAG:-(tidak aktif)}"
 printf "  %-20s : %s\n" "Total Host"     "$TOTAL_HOST"
 printf "  %-20s : ${GREEN}%s${RESET}\n" "Host UP"  "$TOTAL_UP"
 printf "  %-20s : ${RED}%s${RESET}\n"   "Host DOWN" "$TOTAL_DOWN"
